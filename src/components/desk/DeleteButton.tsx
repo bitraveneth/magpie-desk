@@ -8,7 +8,6 @@ const buttonClass =
 export function DeleteButton({
   action,
   id,
-  confirmText,
   formId,
   className,
 }: {
@@ -18,31 +17,17 @@ export function DeleteButton({
   formId?: string;
   className?: string;
 }) {
-  const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const label = busy ? "Deleting…" : armed ? "Confirm delete" : "Delete";
 
   const button = (
     <button
       type="submit"
       form={formId}
       disabled={busy}
-      title={armed ? confirmText : "Delete"}
       className={className ?? buttonClass}
-      onClick={(event) => {
-        if (busy) {
-          event.preventDefault();
-          return;
-        }
-        if (!armed) {
-          event.preventDefault();
-          setArmed(true);
-          return;
-        }
-        setBusy(true);
-      }}
+      onClick={() => setBusy(true)}
     >
-      {label}
+      {busy ? "Deleting…" : "Delete"}
     </button>
   );
 
