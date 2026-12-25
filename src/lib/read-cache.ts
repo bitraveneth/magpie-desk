@@ -28,6 +28,7 @@ export function holdReads(work: Promise<void>) {
 }
 
 export async function remember<T>(key: string, load: () => Promise<T>): Promise<T> {
+  if (process.env.VERCEL) return load();
   const cached = fresh<T>(key);
   if (cached !== undefined) return cached;
   if (inflight()) {

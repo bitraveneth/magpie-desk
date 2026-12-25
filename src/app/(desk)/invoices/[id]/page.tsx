@@ -62,6 +62,7 @@ export default async function InvoicePage({
         />
       ) : null}
       <InvoiceEditor
+        key={invoice.updatedAt.toISOString()}
         action={paid ? undefined : saveInvoice}
         locked={paid}
         invoiceId={invoice.id}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { SubmitButton } from "@/components/desk/SubmitButton";
 import { discountedLine, invoiceTotals, money } from "@/lib/money";
 
 type Row = { key: string; description: string; quantity: string; unitAmount: string; discountRate: string };
@@ -304,7 +304,7 @@ export function InvoiceEditor({
               onChange={(event) => setMoneyCode(event.target.value.toUpperCase() || currency)}
             />
           </label>
-          <Button type="submit">Save invoice</Button>
+          <SubmitButton pendingLabel="Saving invoice…">Save invoice</SubmitButton>
         </div>
       )}
     </article>

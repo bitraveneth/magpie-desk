@@ -553,18 +553,20 @@ export async function saveInvoice(formData: FormData) {
     fail(`/invoices/${id}`, "Discount is a percent from 0 to 100.");
   }
 
-  await prisma.invoiceLine.deleteMany({ where: { invoiceId: id } });
-  await prisma.invoice.update({
-    where: { id },
-    data: {
-      purpose,
-      clientName: text(formData, "clientName"),
-      clientCompany: text(formData, "clientCompany"),
-      title: text(formData, "title"),
-      currency: currencyCode(text(formData, "currency")),
-      lines: { create: lines },
-    },
-  });
+  await prisma.$transaction([
+    prisma.invoiceLine.deleteMany({ where: { invoiceId: id } }),
+    prisma.invoice.update({
+      where: { id },
+      data: {
+        purpose,
+        clientName: text(formData, "clientName"),
+        clientCompany: text(formData, "clientCompany"),
+        title: text(formData, "title"),
+        currency: currencyCode(text(formData, "currency")),
+        lines: { create: lines },
+      },
+    }),
+  ]);
   done(`/invoices/${id}`, "Invoice saved.");
 }
 
