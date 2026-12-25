@@ -68,6 +68,12 @@ export async function ensureDesk() {
 }
 
 async function loadDesk() {
+  const ready = await prisma.companyProfile.findUnique({ where: { id: "company" }, select: { seeded: true } });
+  if (ready?.seeded) {
+    keepDatabaseAwake();
+    return;
+  }
+
   await prisma.companyProfile.upsert({
     where: { id: "company" },
     update: {},

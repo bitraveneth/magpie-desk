@@ -675,9 +675,8 @@ async function detachInvoice(contractId: string) {
 
 export async function deleteInvoice(formData: FormData) {
   const id = text(formData, "id");
-  const invoice = await prisma.invoice.findUnique({ where: { id } });
-  if (!invoice) fail("/invoices", "Invoice not found.");
-  await prisma.invoice.delete({ where: { id } });
+  const deleted = await prisma.invoice.deleteMany({ where: { id } });
+  if (deleted.count === 0) fail("/invoices", "Invoice not found.");
   done("/invoices", "Invoice deleted.");
 }
 
