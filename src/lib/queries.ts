@@ -105,7 +105,6 @@ async function loadDesk() {
   await syncQuestionPath();
   await ensurePipelineSamples();
   keepDatabaseAwake();
-  await warmDeskReads();
 }
 
 async function syncQuestionPath() {
@@ -389,12 +388,16 @@ export async function listInvoices() {
 }
 
 export async function takeInvoiceNumber(otherCompany: string) {
-  await ensureDesk();
   const base = invoiceNumberBase(otherCompany, new Date());
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    const number = attempt === 0 ? base : `${base}-${attempt + 1}`;
-    const existing = await prisma.invoice.findUnique({ where: { number } });
-    if (!existing) return number;
+  const existing = await prisma.invoice.findMany({
+    where: { OR: [{ number: base }, { number: { startsWith: `${base}-` } }] },
+    select: { number: true },
+  });
+  const taken = new Set(existing.map((row) => row.number));
+  if (!taken.has(base)) return base;
+  for (let n = 2; n < 500; n += 1) {
+    const number = `${base}-${n}`;
+    if (!taken.has(number)) return number;
   }
   return `${base}-${uniqueCode(4)}`;
 }

@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/Button";
+import { SubmitButton } from "@/components/desk/SubmitButton";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Banner, Field, PageTitle } from "@/components/desk/DeskShell";
@@ -51,7 +51,7 @@ export default async function NewInvoicePage({
             <Input name="currency" defaultValue="CNY" maxLength={3} />
           </Field>
           <div>
-            <Button type="submit">Create invoice</Button>
+            <SubmitButton pendingLabel="Creating invoice…">Create invoice</SubmitButton>
           </div>
         </form>
       </Card>

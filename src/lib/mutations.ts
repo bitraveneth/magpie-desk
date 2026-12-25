@@ -12,7 +12,6 @@ import {
   ensureDesk,
   invalidateQuestionCache,
   getCompany,
-  warmDeskReads,
   takeDocumentNumber,
   takeInvoiceNumber,
   takeShareToken,
@@ -25,7 +24,6 @@ function fail(path: string, message: string): never {
 
 function done(path: string, notice: string): never {
   forgetReads();
-  void warmDeskReads();
   revalidatePath("/", "layout");
   redirect(`${path}?notice=${encodeURIComponent(notice)}`);
 }
@@ -511,20 +509,29 @@ export async function createDeskInvoice(formData: FormData) {
   if (!invoicePurposes.has(purpose)) fail("/invoices/new", "Choose what this invoice is for.");
   if (!clientName && !clientCompany) fail("/invoices/new", "Add the other company or a client name.");
 
-  const invoice = await prisma.invoice.create({
-    data: {
-      number: await takeInvoiceNumber(clientCompany || clientName),
-      purpose,
-      clientName,
-      clientCompany,
-      title,
-      currency: currencyCode(text(formData, "currency") || "CNY"),
-      lines: {
-        create: [{ description: title || "Item", quantity: 1, unitAmount: 0, sort: 0 }],
-      },
-    },
-  });
-  done(`/invoices/${invoice.id}`, "Invoice created. Add the line items you need.");
+  const currency = currencyCode(text(formData, "currency") || "CNY");
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const invoice = await prisma.invoice.create({
+        data: {
+          number: await takeInvoiceNumber(clientCompany || clientName),
+          purpose,
+          clientName,
+          clientCompany,
+          title,
+          currency,
+          lines: {
+            create: [{ description: title || "Item", quantity: 1, unitAmount: 0, sort: 0 }],
+          },
+        },
+      });
+      done(`/invoices/${invoice.id}`, "Invoice created. Add the line items you need.");
+    } catch (error) {
+      const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
+      if (code !== "P2002" || attempt === 4) throw error;
+    }
+  }
+  fail("/invoices/new", "Could not create the invoice. Try again.");
 }
 
 export async function saveInvoice(formData: FormData) {
