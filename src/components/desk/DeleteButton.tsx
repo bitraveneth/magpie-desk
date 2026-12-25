@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
+
 const buttonClass =
-  "inline-flex items-center justify-center rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50";
+  "inline-flex items-center justify-center rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60";
 
 export function DeleteButton({
   action,
@@ -16,16 +18,31 @@ export function DeleteButton({
   formId?: string;
   className?: string;
 }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const label = busy ? "Deleting…" : armed ? "Confirm delete" : "Delete";
+
   const button = (
     <button
       type="submit"
       form={formId}
+      disabled={busy}
+      title={armed ? confirmText : "Delete"}
       className={className ?? buttonClass}
       onClick={(event) => {
-        if (!window.confirm(confirmText)) event.preventDefault();
+        if (busy) {
+          event.preventDefault();
+          return;
+        }
+        if (!armed) {
+          event.preventDefault();
+          setArmed(true);
+          return;
+        }
+        setBusy(true);
       }}
     >
-      Delete
+      {label}
     </button>
   );
 
