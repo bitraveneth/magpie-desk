@@ -22,6 +22,7 @@ import {
   takeDocumentNumber,
   takeInvoiceNumber,
   takeShareToken,
+  takeAuthorizationNumber,
   takeShortNumber,
 } from "@/lib/queries";
 
@@ -977,7 +978,7 @@ export async function createAuthorizationLetter(formData: FormData) {
   if (!body) fail("/authorizations/new", "Write the authorization letter text.");
   const letter = await prisma.authorizationLetter.create({
     data: {
-      number: await takeShortNumber("AUTH"),
+      number: await takeAuthorizationNumber(),
       templateId,
       ...fields,
       body,
