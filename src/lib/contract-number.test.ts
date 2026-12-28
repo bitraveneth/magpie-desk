@@ -21,6 +21,7 @@ assert.equal(
   "NDA-SAMPLE-STUDIO-2026-1101-3Q9P",
 );
 assert.equal(shortNumber("REQ", when, "A1B2"), "REQ-2026-1101-A1B2");
+assert.equal(shortNumber("AUTH", when, "A1B2"), "AUTH-2026-1101-A1B2");
 assert.equal(invoiceNumberBase("", when), "MS20261101");
 assert.equal(invoiceNumberBase("Kite Travel", when), "MS20261101-KITE-TRAVEL");
 assert.equal(invoiceNumberBase("深圳市喜鹊派科技有限公司", when), "MS20261101");

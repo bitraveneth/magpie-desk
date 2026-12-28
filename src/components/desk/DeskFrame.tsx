@@ -19,9 +19,11 @@ const links = [
   { href: "/quotations", label: "Quotations", icon: "quote" },
   { href: "/contracts", label: "Contracts", icon: "contract" },
   { href: "/invoices", label: "Invoices", icon: "invoice" },
+  { href: "/authorizations", label: "Authorization letters", icon: "seal" },
   { href: "/requirements/questions", label: "Questions", icon: "list" },
   { href: "/partners", label: "Partners", icon: "users" },
   { href: "/settings/payments", label: "Payments", icon: "card" },
+  { href: "/settings/seal", label: "Seal", icon: "stamp" },
 ];
 
 function active(href: string, pathname: string) {
@@ -85,6 +87,15 @@ function Icon({ name }: { name: string }) {
       </svg>
     );
   }
+  if (name === "seal" || name === "stamp") {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="7.25" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="12" cy="12" r="4.25" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M12 9.2v5.6M9.2 12h5.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
   return (
     <svg {...common}>
       <rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" strokeWidth="1.5" />
@@ -125,16 +136,18 @@ export function DeskFrame({ children, notices = [] }: { children: React.ReactNod
   const [toolsOpen, setToolsOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
+  const [menuPath, setMenuPath] = useState(pathname);
   const searchRef = useRef<HTMLInputElement>(null);
   const bellRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setOpen(false);
     setToolsOpen(false);
     setBellOpen(false);
     setUserOpen(false);
-  }, [pathname]);
+  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {

@@ -26,7 +26,7 @@ export function PaperSheet({
   children: React.ReactNode;
 }) {
   return (
-    <article className="overflow-hidden rounded-2xl border border-[#e5dfd4] bg-white shadow-[0_22px_50px_rgba(15,15,15,0.06)]">
+    <article className="relative overflow-hidden rounded-2xl border border-[#e5dfd4] bg-white shadow-[0_22px_50px_rgba(15,15,15,0.06)]">
       <header className="flex flex-wrap items-center justify-between gap-8 bg-[#f6f2ea] px-6 py-8 sm:px-12 sm:py-10">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/magpie-logo-purple.png" alt="Magpie Studio" className="h-24 w-auto sm:h-32 lg:h-40" />

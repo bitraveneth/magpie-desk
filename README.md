@@ -33,3 +33,9 @@ On a requirement link, a person can sign in with their name and email. The NDA i
 ## Documents
 
 Company lines on documents are Shenzhen Magpie Technology Co., Ltd. / 深圳市喜鹊派科技有限公司, hello@magpiestudio.com, Nanshan, Shenzhen. Amounts show a currency code and default to USD.
+
+## Seal and authorization letters
+
+The company seal lives under Seal. Open a requirement, quotation, contract, invoice, or authorization letter and place the seal on that document. Drag it, then save the position. The PDF uses the same place.
+
+Authorization letters are their own menu. A new letter can start from the tender authorization template. The letter text is stored in the desk database.

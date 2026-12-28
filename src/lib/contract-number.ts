@@ -54,7 +54,7 @@ export function formatDocumentNumber(
   return kind === "NDA" ? `NDA-${core}` : core;
 }
 
-export function shortNumber(prefix: "REQ" | "QUO" | "INV", when: Date, unique: string): string {
+export function shortNumber(prefix: "REQ" | "QUO" | "INV" | "AUTH", when: Date, unique: string): string {
   const { year, date } = shanghaiStamp(when);
   return `${prefix}-${year}-${date}-${unique}`;
 }

@@ -8,9 +8,10 @@ import { company } from "@/content/company";
 import { deskStatus } from "@/lib/brief";
 import { createQuotation, deleteRequirement, offerNda, confirmRequirement, returnForCorrection, updateRequirement } from "@/lib/mutations";
 import { PaperActions } from "@/components/desk/RowActions";
+import { SealDesk } from "@/components/desk/SealDesk";
 import { markRequirementNoticesRead } from "@/lib/notices";
 import { answeredSections } from "@/lib/requirement-document";
-import { getJob, listQuestions, origin } from "@/lib/queries";
+import { getJob, getPlacedSeal, listQuestions, origin } from "@/lib/queries";
 import { money, shanghaiDate } from "@/lib/money";
 
 const fieldClass = "h-11 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-500";
@@ -28,6 +29,7 @@ export default async function RequirementDetailPage({
   if (!job) notFound();
   await markRequirementNoticesRead(id);
   const questions = await listQuestions();
+  const placed = await getPlacedSeal("requirement", job.id);
   const review = answeredSections({ questions, answers: job.answers, files: job.files });
   const link = `${await origin()}/r/${job.shareToken}`;
   const filled = job.briefStatus !== "SENT";
@@ -61,6 +63,7 @@ export default async function RequirementDetailPage({
         invoiceId={job.quotation?.contract?.invoice?.id}
       />
 
+      <SealDesk documentKind="requirement" documentId={job.id} placed={placed ? { x: placed.x, y: placed.y, size: placed.size } : null}>
       <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
         <section className="rounded-2xl border border-gray-200 bg-white p-5">
           <h2 className="text-lg font-semibold text-gray-800">Client</h2>
@@ -246,6 +249,7 @@ export default async function RequirementDetailPage({
           ))
         )}
       </section>
+      </SealDesk>
     </>
   );
 }

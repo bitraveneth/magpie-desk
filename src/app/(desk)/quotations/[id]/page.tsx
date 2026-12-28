@@ -5,12 +5,13 @@ import { Banner, StatusBadge } from "@/components/desk/DeskShell";
 import { Chain } from "@/components/desk/Chain";
 import { LineEditor } from "@/components/desk/LineEditor";
 import { PaperSheet } from "@/components/desk/PaperSheet";
+import { SealDesk } from "@/components/desk/SealDesk";
 import { company, quoteTemplates } from "@/content/company";
 import { companyPrefix, shanghaiStamp } from "@/lib/contract-number";
 import { applyQuoteTemplate, createContract, deleteQuotation, setQuotationStatus, saveQuotation } from "@/lib/mutations";
 import { PaperActions } from "@/components/desk/RowActions";
 import { money, shanghaiDay } from "@/lib/money";
-import { contractCompanyName, getPayments, getQuotationPage } from "@/lib/queries";
+import { contractCompanyName, getPayments, getPlacedSeal, getQuotationPage } from "@/lib/queries";
 
 export default async function QuotationPage({
   params,
@@ -25,6 +26,7 @@ export default async function QuotationPage({
   const job = quotation?.requirement;
   if (!quotation || !job || quotation.id !== id) notFound();
   const payments = await getPayments();
+  const placed = await getPlacedSeal("quotation", quotation.id);
   const stamp = shanghaiStamp(new Date());
   const preview = `${companyPrefix(contractCompanyName(job.clientCompany, company.publicName))}-${stamp.year}-${stamp.date}-XXXX`;
   const locked = quotation.status !== "DRAFT";
@@ -66,6 +68,7 @@ export default async function QuotationPage({
           ))}
         </div>
       )}
+      <SealDesk documentKind="quotation" documentId={quotation.id} placed={placed ? { x: placed.x, y: placed.y, size: placed.size } : null}>
       <PaperSheet
         title="QUOTATION"
         number={quotation.number}
@@ -92,6 +95,7 @@ export default async function QuotationPage({
           }))}
         />
       </PaperSheet>
+      </SealDesk>
       <div className="mt-4 flex flex-wrap gap-3">
         {quotation.status === "DRAFT" ? (
           <>

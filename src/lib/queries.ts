@@ -1,11 +1,21 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { headers } from "next/headers";
 import { company, defaultBranch, paymentDefaults } from "@/content/company";
+import { tenderAuthorizationBody, tenderAuthorizationDefaults } from "@/content/authorization";
 import { questionBank } from "@/content/questions";
 import { ensurePipelineSamples } from "@/lib/sample-pipeline";
 import { join, keepDatabaseAwake, prisma } from "@/lib/db";
 import { holdReads, keep, remember } from "@/lib/read-cache";
 import { formatDocumentNumber, invoiceNumberBase, shortNumber, uniqueCode } from "@/lib/contract-number";
 import { ndaBody } from "@/lib/nda-text";
+
+export const documentKinds = ["requirement", "quotation", "contract", "invoice", "authorization"] as const;
+export type DocumentKind = (typeof documentKinds)[number];
+
+export function isDocumentKind(value: string): value is DocumentKind {
+  return documentKinds.includes(value as DocumentKind);
+}
 
 const jobInclude = {
   partner: true,
@@ -589,6 +599,7 @@ async function loadDeskReads() {
   for (const partner of partners) keep(`partner:${partner.id}`, partner);
   keep("notices", notices);
   keep("payments", payments);
+  keep("seal", await ensureSealDefaults());
 
   let bankRows = banks;
   const combined = bankRows.find((account) => account.bankName === "平安银行深圳新城支行" && !account.branchName);
@@ -629,7 +640,7 @@ export async function getContractPage(id: string) {
   );
 }
 
-export async function takeShortNumber(prefix: "REQ" | "QUO" | "INV") {
+export async function takeShortNumber(prefix: "REQ" | "QUO" | "INV" | "AUTH") {
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const number = shortNumber(prefix, new Date(), uniqueCode());
     const existing =
@@ -637,7 +648,9 @@ export async function takeShortNumber(prefix: "REQ" | "QUO" | "INV") {
         ? await prisma.requirement.findUnique({ where: { number } })
         : prefix === "QUO"
           ? await prisma.quotation.findUnique({ where: { number } })
-          : await prisma.invoice.findUnique({ where: { number } });
+          : prefix === "INV"
+            ? await prisma.invoice.findUnique({ where: { number } })
+            : await prisma.authorizationLetter.findUnique({ where: { number } });
     if (!existing) return number;
   }
   throw new Error("Could not generate a unique number");
@@ -654,4 +667,95 @@ export async function takeShareToken() {
 
 export function freshNdaBody(job: { clientName: string; clientCompany: string; title: string }) {
   return ndaBody(job);
+}
+
+async function defaultSealBytes() {
+  try {
+    return await readFile(path.join(process.cwd(), "public/brand/company-seal.png"));
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureSealDefaults() {
+  const existing = await prisma.sealSettings.findUnique({ where: { id: "seal" } });
+  if (existing?.image && existing.mime) return existing;
+  const image = await defaultSealBytes();
+  if (!image) {
+    return existing ?? prisma.sealSettings.upsert({
+      where: { id: "seal" },
+      update: {},
+      create: { id: "seal" },
+    });
+  }
+  return prisma.sealSettings.upsert({
+    where: { id: "seal" },
+    update: { image, mime: "image/png" },
+    create: { id: "seal", image, mime: "image/png" },
+  });
+}
+
+export async function getSeal() {
+  await ensureDesk();
+  return remember("seal", () => ensureSealDefaults());
+}
+
+export async function getPlacedSeal(documentKind: DocumentKind, documentId: string) {
+  await ensureDesk();
+  return remember(`seal:${documentKind}:${documentId}`, () =>
+    prisma.placedSeal.findUnique({
+      where: { documentKind_documentId: { documentKind, documentId } },
+    }),
+  );
+}
+
+export async function pdfSeal(documentKind: DocumentKind, documentId: string) {
+  const [seal, placed] = await Promise.all([getSeal(), getPlacedSeal(documentKind, documentId)]);
+  if (!placed || !seal.image || !seal.mime) return null;
+  return {
+    bytes: new Uint8Array(seal.image),
+    mime: seal.mime,
+    x: placed.x,
+    y: placed.y,
+    size: placed.size,
+  };
+}
+
+async function ensureAuthorizationSample() {
+  const existing = await prisma.authorizationLetter.findFirst({ where: { sample: true }, select: { id: true } });
+  if (existing) return;
+  await prisma.authorizationLetter.create({
+    data: {
+      number: await takeShortNumber("AUTH"),
+      templateId: "tender",
+      title: tenderAuthorizationDefaults.title,
+      recipientTitle: tenderAuthorizationDefaults.recipientTitle,
+      recipientOrg: tenderAuthorizationDefaults.recipientOrg,
+      recipientAddress: tenderAuthorizationDefaults.recipientAddress,
+      authorizedName: tenderAuthorizationDefaults.authorizedName,
+      authorizedAddress: tenderAuthorizationDefaults.authorizedAddress,
+      product: tenderAuthorizationDefaults.product,
+      manufacturer: tenderAuthorizationDefaults.manufacturer,
+      body: tenderAuthorizationBody(tenderAuthorizationDefaults),
+      signatoryName: tenderAuthorizationDefaults.signatoryName,
+      signatoryTitle: tenderAuthorizationDefaults.signatoryTitle,
+      sample: true,
+    },
+  });
+}
+
+export async function listAuthorizationLetters() {
+  await ensureDesk();
+  await ensureAuthorizationSample();
+  return remember("authorizations", () =>
+    prisma.authorizationLetter.findMany({
+      ...join,
+      orderBy: { updatedAt: "desc" },
+    }),
+  );
+}
+
+export async function getAuthorizationLetter(id: string) {
+  await ensureDesk();
+  return remember(`authorization:${id}`, () => prisma.authorizationLetter.findUnique({ ...join, where: { id } }));
 }

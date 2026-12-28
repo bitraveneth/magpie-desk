@@ -4,11 +4,12 @@ import { Button } from "@/components/ui/Button";
 import { Banner, StatusBadge } from "@/components/desk/DeskShell";
 import { Chain } from "@/components/desk/Chain";
 import { InvoiceEditor } from "@/components/desk/InvoiceEditor";
+import { SealDesk } from "@/components/desk/SealDesk";
 import { company } from "@/content/company";
 import { deleteInvoice, issueInvoice, markInvoicePaid, saveInvoice, setPaymentMethod } from "@/lib/mutations";
 import { PaperActions } from "@/components/desk/RowActions";
 import { shanghaiDay } from "@/lib/money";
-import { getInvoiceRecord, getPayments, invoiceParties } from "@/lib/queries";
+import { getInvoiceRecord, getPayments, getPlacedSeal, invoiceParties } from "@/lib/queries";
 
 export default async function InvoicePage({
   params,
@@ -22,6 +23,7 @@ export default async function InvoicePage({
   const invoice = await getInvoiceRecord(id);
   if (!invoice) notFound();
   const payments = await getPayments();
+  const placed = await getPlacedSeal("invoice", invoice.id);
   const party = invoiceParties(invoice);
   const job = invoice.contract?.quotation.requirement;
   const paid = invoice.status === "PAID";
@@ -61,6 +63,7 @@ export default async function InvoicePage({
           invoiceId={invoice.id}
         />
       ) : null}
+      <SealDesk documentKind="invoice" documentId={invoice.id} placed={placed ? { x: placed.x, y: placed.y, size: placed.size } : null}>
       <InvoiceEditor
         key={invoice.updatedAt.toISOString()}
         action={paid ? undefined : saveInvoice}
@@ -93,6 +96,7 @@ export default async function InvoicePage({
         }}
         showQr={invoice.paymentMethod === "COMPANY_QR" && Boolean(payments.qrImage)}
       />
+      </SealDesk>
       {paid ? null : (
         <div className="mt-4 flex flex-wrap gap-3">
           <form action={setPaymentMethod}>

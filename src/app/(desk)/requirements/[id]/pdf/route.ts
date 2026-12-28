@@ -2,7 +2,7 @@ import { company } from "@/content/company";
 import { shanghaiDate, shanghaiDay } from "@/lib/money";
 import { buildRequirementPdf, documentFooter, pdfResponse } from "@/lib/pdf";
 import { requirementPdfInput } from "@/lib/requirement-document";
-import { getJob, getPayments, listQuestions } from "@/lib/queries";
+import { getJob, getPayments, listQuestions, pdfSeal } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       files: job.files,
     }),
     footer: documentFooter(payments),
+    seal: await pdfSeal("requirement", job.id),
   });
   return pdfResponse(bytes, `${job.number}.pdf`);
 }

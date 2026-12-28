@@ -41,6 +41,11 @@ enum NdaStatus {
   SIGNED
 }
 
+enum AuthorizationStatus {
+  DRAFT
+  ISSUED
+}
+
 enum BriefStatus {
   SENT
   FILLED
@@ -266,4 +271,45 @@ model Nda {
   signedAt      DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+}
+
+model SealSettings {
+  id    String  @id
+  image Bytes?
+  mime  String?
+}
+
+model PlacedSeal {
+  id           String   @id @default(cuid())
+  documentKind String
+  documentId   String
+  x            Float    @default(72)
+  y            Float    @default(78)
+  size         Float    @default(22)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([documentKind, documentId])
+}
+
+model AuthorizationLetter {
+  id                String               @id @default(cuid())
+  number            String               @unique
+  templateId        String               @default("tender")
+  title             String
+  recipientTitle    String               @default("")
+  recipientOrg      String               @default("")
+  recipientAddress  String               @default("")
+  authorizedName    String               @default("")
+  authorizedAddress String               @default("")
+  product           String               @default("")
+  manufacturer      String               @default("")
+  body              String               @db.Text
+  signatoryName     String               @default("")
+  signatoryTitle    String               @default("")
+  status            AuthorizationStatus  @default(DRAFT)
+  issuedAt          DateTime?
+  sample            Boolean              @default(false)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 }

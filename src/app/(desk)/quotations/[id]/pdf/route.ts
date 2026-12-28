@@ -1,7 +1,7 @@
 import { company } from "@/content/company";
 import { money, shanghaiDay, sumLines } from "@/lib/money";
 import { buildLinesPdf, documentFooter, pdfResponse } from "@/lib/pdf";
-import { getJobByQuotation, getPayments } from "@/lib/queries";
+import { getJobByQuotation, getPayments, pdfSeal } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +27,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     total: `Total ${money(total, quotation.currency)}`,
     note: "This quotation is the price. Work starts after it is accepted and the contract is signed.",
     footer: documentFooter(payments),
+    seal: await pdfSeal("quotation", quotation.id),
   });
   return pdfResponse(bytes, `${quotation.number}.pdf`);
 }
