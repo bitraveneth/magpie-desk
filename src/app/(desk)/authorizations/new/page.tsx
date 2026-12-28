@@ -34,7 +34,7 @@ export default async function NewAuthorizationPage({
             </select>
           </Field>
           <Field label="Letter title">
-            <Input name="title" defaultValue={tenderAuthorizationDefaults.title} />
+            <Input name="title" defaultValue="AUTHORIZATION LETTER" />
           </Field>
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="To">

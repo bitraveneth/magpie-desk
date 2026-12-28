@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { headers } from "next/headers";
 import { company, defaultBranch, paymentDefaults } from "@/content/company";
-import { tenderAuthorizationBody, tenderAuthorizationDefaults } from "@/content/authorization";
+import { authorizationNumberBase, tenderAuthorizationBody, tenderAuthorizationDefaults } from "@/content/authorization";
 import { questionBank } from "@/content/questions";
 import { ensurePipelineSamples } from "@/lib/sample-pipeline";
 import { join, keepDatabaseAwake, prisma } from "@/lib/db";
@@ -640,6 +640,20 @@ export async function getContractPage(id: string) {
   );
 }
 
+export async function takeAuthorizationNumber(when = new Date()) {
+  const base = authorizationNumberBase(when);
+  const existing = await prisma.authorizationLetter.findMany({
+    where: { number: { startsWith: base } },
+    select: { number: true },
+  });
+  const taken = new Set(existing.map((row) => row.number));
+  for (let n = 1; n < 1000; n += 1) {
+    const number = `${base}${String(n).padStart(3, "0")}`;
+    if (!taken.has(number)) return number;
+  }
+  throw new Error("Could not generate an authorization number");
+}
+
 export async function takeShortNumber(prefix: "REQ" | "QUO" | "INV" | "AUTH") {
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const number = shortNumber(prefix, new Date(), uniqueCode());
@@ -722,11 +736,46 @@ export async function pdfSeal(documentKind: DocumentKind, documentId: string) {
 }
 
 async function ensureAuthorizationSample() {
-  const existing = await prisma.authorizationLetter.findFirst({ where: { sample: true }, select: { id: true } });
-  if (existing) return;
+  const body = tenderAuthorizationBody(tenderAuthorizationDefaults);
+  const extras = await prisma.authorizationLetter.findMany({
+    where: { sample: true },
+    orderBy: { createdAt: "asc" },
+    select: { id: true },
+  });
+  if (extras.length > 1) {
+    const extraIds = extras.slice(1).map((row) => row.id);
+    await prisma.placedSeal.deleteMany({ where: { documentKind: "authorization", documentId: { in: extraIds } } });
+    await prisma.authorizationLetter.deleteMany({ where: { id: { in: extraIds } } });
+  }
+  const existing = await prisma.authorizationLetter.findFirst({ where: { sample: true }, orderBy: { createdAt: "asc" } });
+  if (existing) {
+    const needsRefresh =
+      existing.title !== tenderAuthorizationDefaults.title ||
+      existing.body !== body ||
+      !existing.number.startsWith("SMA");
+    if (!needsRefresh) {
+      const placed = await prisma.placedSeal.findUnique({
+        where: { documentKind_documentId: { documentKind: "authorization", documentId: existing.id } },
+      });
+      if (!placed) {
+        await prisma.placedSeal.create({
+          data: { documentKind: "authorization", documentId: existing.id, x: 68, y: 70, size: 22 },
+        });
+      }
+      return;
+    }
+    await prisma.authorizationLetter.update({
+      where: { id: existing.id },
+      data: {
+        number: existing.number.startsWith("SMA") ? existing.number : await takeAuthorizationNumber(existing.createdAt),
+        title: tenderAuthorizationDefaults.title,
+        body,
+      },
+    });
+  }
   await prisma.authorizationLetter.create({
     data: {
-      number: await takeShortNumber("AUTH"),
+      number: await takeAuthorizationNumber(),
       templateId: "tender",
       title: tenderAuthorizationDefaults.title,
       recipientTitle: tenderAuthorizationDefaults.recipientTitle,
@@ -736,12 +785,18 @@ async function ensureAuthorizationSample() {
       authorizedAddress: tenderAuthorizationDefaults.authorizedAddress,
       product: tenderAuthorizationDefaults.product,
       manufacturer: tenderAuthorizationDefaults.manufacturer,
-      body: tenderAuthorizationBody(tenderAuthorizationDefaults),
+      body,
       signatoryName: tenderAuthorizationDefaults.signatoryName,
       signatoryTitle: tenderAuthorizationDefaults.signatoryTitle,
       sample: true,
     },
   });
+  const created = await prisma.authorizationLetter.findFirst({ where: { sample: true }, select: { id: true } });
+  if (created) {
+    await prisma.placedSeal.create({
+      data: { documentKind: "authorization", documentId: created.id, x: 68, y: 70, size: 22 },
+    });
+  }
 }
 
 export async function listAuthorizationLetters() {
@@ -757,5 +812,6 @@ export async function listAuthorizationLetters() {
 
 export async function getAuthorizationLetter(id: string) {
   await ensureDesk();
+  await ensureAuthorizationSample();
   return remember(`authorization:${id}`, () => prisma.authorizationLetter.findUnique({ ...join, where: { id } }));
 }
