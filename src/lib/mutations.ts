@@ -26,14 +26,18 @@ import {
   takeShortNumber,
 } from "@/lib/queries";
 
+function withMessage(path: string, key: "error" | "notice", message: string) {
+  return `${path}${path.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(message)}`;
+}
+
 function fail(path: string, message: string): never {
-  redirect(`${path}?error=${encodeURIComponent(message)}`);
+  redirect(withMessage(path, "error", message));
 }
 
 function done(path: string, notice: string): never {
   forgetReads();
   revalidatePath("/", "layout");
-  redirect(`${path}?notice=${encodeURIComponent(notice)}`);
+  redirect(withMessage(path, "notice", notice));
 }
 
 function text(formData: FormData, key: string): string {
@@ -864,13 +868,17 @@ export async function signInToRequirement(formData: FormData) {
   done(`/r/${token}`, "You are signed in. The NDA was left unsigned.");
 }
 
-function documentPath(kind: string, id: string) {
+function documentPath(kind: string, id: string, lang?: string) {
   if (kind === "requirement") return `/requirements/${id}`;
   if (kind === "quotation") return `/quotations/${id}`;
   if (kind === "contract") return `/contracts/${id}`;
   if (kind === "invoice") return `/invoices/${id}`;
-  if (kind === "authorization") return `/authorizations/${id}`;
+  if (kind === "authorization") return lang === "zh" ? `/authorizations/${id}?lang=zh` : `/authorizations/${id}`;
   return "/";
+}
+
+function authorizationPath(id: string, formData: FormData) {
+  return documentPath("authorization", id, text(formData, "lang"));
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -885,9 +893,9 @@ export async function placeSeal(formData: FormData) {
   await prisma.placedSeal.upsert({
     where: { documentKind_documentId: { documentKind, documentId } },
     update: {},
-    create: { documentKind, documentId },
+    create: { documentKind, documentId, x: 68, y: 70, size: 22 },
   });
-  done(documentPath(documentKind, documentId), "Company seal placed. Drag it, then save the position.");
+  done(documentPath(documentKind, documentId, text(formData, "lang")), "Company seal placed. Drag it, then save the position.");
 }
 
 export async function saveSealPosition(formData: FormData) {
@@ -897,13 +905,14 @@ export async function saveSealPosition(formData: FormData) {
   const x = clamp(Number(text(formData, "x")), 0, 92);
   const y = clamp(Number(text(formData, "y")), 0, 92);
   const size = clamp(Number(text(formData, "size")), 10, 40);
-  if (![x, y, size].every(Number.isFinite)) fail(documentPath(documentKind, documentId), "Seal position is not valid.");
+  const back = documentPath(documentKind, documentId, text(formData, "lang"));
+  if (![x, y, size].every(Number.isFinite)) fail(back, "Seal position is not valid.");
   await prisma.placedSeal.upsert({
     where: { documentKind_documentId: { documentKind, documentId } },
     update: { x, y, size },
     create: { documentKind, documentId, x, y, size },
   });
-  done(documentPath(documentKind, documentId), "Seal position saved.");
+  done(back, "Seal position saved.");
 }
 
 export async function removeSeal(formData: FormData) {
@@ -911,7 +920,7 @@ export async function removeSeal(formData: FormData) {
   const documentId = text(formData, "documentId");
   if (!isDocumentKind(documentKind) || !documentId) fail("/", "Choose a document before removing the seal.");
   await prisma.placedSeal.deleteMany({ where: { documentKind, documentId } });
-  done(documentPath(documentKind, documentId), "Company seal removed from this document.");
+  done(documentPath(documentKind, documentId, text(formData, "lang")), "Company seal removed from this document.");
 }
 
 export async function saveSealImage(formData: FormData) {
@@ -984,47 +993,50 @@ export async function createAuthorizationLetter(formData: FormData) {
       body,
     },
   });
-  done(`/authorizations/${letter.id}`, "Authorization letter created.");
+  done(authorizationPath(letter.id, formData), "Authorization letter created.");
 }
 
 export async function saveAuthorizationLetter(formData: FormData) {
   const id = text(formData, "id");
   const letter = await prisma.authorizationLetter.findUnique({ where: { id } });
   if (!letter) fail("/authorizations", "Authorization letter not found.");
-  if (letter.status === "ISSUED") fail(`/authorizations/${id}`, "An issued letter stays locked.");
+  const back = authorizationPath(id, formData);
+  if (letter.status === "ISSUED") fail(back, "An issued letter stays locked.");
   const fields = authorizationFields(formData);
   const body = text(formData, "body");
-  if (!body) fail(`/authorizations/${id}`, "Write the authorization letter text.");
+  if (!body) fail(back, "Write the authorization letter text.");
   await prisma.authorizationLetter.update({
     where: { id },
     data: { ...fields, body },
   });
-  done(`/authorizations/${id}`, "Authorization letter saved.");
+  done(back, "Authorization letter saved.");
 }
 
 export async function fillAuthorizationLetter(formData: FormData) {
   const id = text(formData, "id");
   const letter = await prisma.authorizationLetter.findUnique({ where: { id } });
   if (!letter) fail("/authorizations", "Authorization letter not found.");
-  if (letter.status === "ISSUED") fail(`/authorizations/${id}`, "An issued letter stays locked.");
+  const back = authorizationPath(id, formData);
+  if (letter.status === "ISSUED") fail(back, "An issued letter stays locked.");
   const fields = authorizationFields(formData);
   await prisma.authorizationLetter.update({
     where: { id },
     data: { ...fields, body: authorizationBodyFor(letter.templateId, fields) },
   });
-  done(`/authorizations/${id}`, "Letter text filled from the template.");
+  done(back, "Letter text filled from the template.");
 }
 
 export async function issueAuthorizationLetter(formData: FormData) {
   const id = text(formData, "id");
   const letter = await prisma.authorizationLetter.findUnique({ where: { id } });
   if (!letter) fail("/authorizations", "Authorization letter not found.");
-  if (letter.status !== "DRAFT") fail(`/authorizations/${id}`, "This letter is already issued.");
+  const back = authorizationPath(id, formData);
+  if (letter.status !== "DRAFT") fail(back, "This letter is already issued.");
   await prisma.authorizationLetter.update({
     where: { id },
     data: { status: "ISSUED", issuedAt: new Date() },
   });
-  done(`/authorizations/${id}`, "Authorization letter issued.");
+  done(back, "Authorization letter issued.");
 }
 
 export async function deleteAuthorizationLetter(formData: FormData) {
