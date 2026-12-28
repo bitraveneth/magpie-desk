@@ -1,24 +1,47 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { placeSeal, removeSeal, saveSealPosition } from "@/lib/mutations";
 
 type Placed = { x: number; y: number; size: number };
+
+const defaultSeal: Placed = { x: 68, y: 70, size: 22 };
 
 export function SealDesk({
   documentKind,
   documentId,
   placed,
+  lang,
   children,
 }: {
   documentKind: string;
   documentId: string;
   placed: Placed | null;
+  lang?: "en" | "zh";
   children: React.ReactNode;
 }) {
   const board = useRef<HTMLDivElement>(null);
+  const sealRef = useRef<HTMLImageElement>(null);
   const [seal, setSeal] = useState<Placed | null>(placed);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const placedX = placed?.x;
+  const placedY = placed?.y;
+  const placedSize = placed?.size;
+  const placedKey = `${documentId}:${placedX ?? ""}:${placedY ?? ""}:${placedSize ?? ""}`;
+  const [seenPlaced, setSeenPlaced] = useState(placedKey);
+
+  if (seenPlaced !== placedKey) {
+    setSeenPlaced(placedKey);
+    setSeal(placedX == null || placedY == null || placedSize == null ? null : { x: placedX, y: placedY, size: placedSize });
+  }
+
+  useEffect(() => {
+    if (!seal) return;
+    const notice = new URLSearchParams(window.location.search).get("notice") ?? "";
+    if (notice.includes("Company seal placed")) {
+      sealRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [seal]);
 
   function point(event: React.PointerEvent<HTMLImageElement>) {
     const box = board.current?.getBoundingClientRect();
@@ -28,6 +51,8 @@ export function SealDesk({
       y: ((event.clientY - box.top) / box.height) * 100,
     };
   }
+
+  const langField = lang ? <input type="hidden" name="lang" value={lang} /> : null;
 
   return (
     <div>
@@ -40,6 +65,7 @@ export function SealDesk({
               <input type="hidden" name="x" value={seal.x.toFixed(2)} />
               <input type="hidden" name="y" value={seal.y.toFixed(2)} />
               <input type="hidden" name="size" value={seal.size.toFixed(2)} />
+              {langField}
               <button type="submit" className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-600">
                 Save seal position
               </button>
@@ -57,6 +83,7 @@ export function SealDesk({
             <form action={removeSeal}>
               <input type="hidden" name="documentKind" value={documentKind} />
               <input type="hidden" name="documentId" value={documentId} />
+              {langField}
               <button type="submit" className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
                 Remove seal
               </button>
@@ -64,9 +91,15 @@ export function SealDesk({
             <p className="text-sm text-gray-500">Drag the seal on the document, then save.</p>
           </>
         ) : (
-          <form action={placeSeal}>
+          <form
+            action={placeSeal}
+            onSubmit={() => {
+              setSeal(defaultSeal);
+            }}
+          >
             <input type="hidden" name="documentKind" value={documentKind} />
             <input type="hidden" name="documentId" value={documentId} />
+            {langField}
             <button type="submit" className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-600">
               Place company seal
             </button>
@@ -78,6 +111,7 @@ export function SealDesk({
         {seal ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
+            ref={sealRef}
             src="/files/seal"
             onError={(event) => {
               event.currentTarget.src = "/brand/company-seal.png";

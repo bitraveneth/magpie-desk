@@ -70,6 +70,10 @@ export function authorizationNumberBase(when: Date): string {
   return `SMA${year.slice(-1)}${date}`;
 }
 
+export function normalizeLetterText(value: string): string {
+  return value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+}
+
 export function authorizationDate(when: Date, lang: "en" | "zh"): string {
   if (lang === "zh") {
     const parts = new Intl.DateTimeFormat("en-US", {

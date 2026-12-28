@@ -5,6 +5,7 @@ import { company, paymentDefaults } from "@/content/company";
 import {
   chineseRecipient,
   chineseSignatoryTitle,
+  normalizeLetterText,
   tenderAuthorizationBodyZh,
   tenderAuthorizationChinese,
   type AuthorizationFields,
@@ -34,12 +35,33 @@ async function loadFontkit() {
   return imported.default ?? imported;
 }
 
+function pdfText(value: string) {
+  return normalizeLetterText(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+}
+
+function textWidth(font: PDFFont, text: string, size: number) {
+  try {
+    return font.widthOfTextAtSize(text, size);
+  } catch {
+    return text.length * size * 0.5;
+  }
+}
+
+function fontFor(text: string, preferred: PDFFont, fallback: PDFFont, size: number) {
+  try {
+    preferred.widthOfTextAtSize(text, size);
+    return preferred;
+  } catch {
+    return fallback;
+  }
+}
+
 function wrap(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
   const lines: string[] = [];
   let line = "";
   const tokens: string[] = [];
   let word = "";
-  for (const char of text) {
+  for (const char of pdfText(text)) {
     if (/[\u3400-\u9fff]/.test(char)) {
       if (word) tokens.push(word);
       word = "";
@@ -55,7 +77,7 @@ function wrap(text: string, font: PDFFont, size: number, maxWidth: number): stri
   if (word) tokens.push(word);
   for (const token of tokens) {
     const next = line + token;
-    if (line && font.widthOfTextAtSize(next, size) > maxWidth) {
+    if (line && textWidth(font, next, size) > maxWidth) {
       lines.push(line.trimEnd());
       line = token.trimStart();
     } else {
@@ -87,9 +109,15 @@ export async function buildAuthorizationLetterPdf(input: AuthorizationPdfInput):
   const zh = input.lang === "zh";
   const bodyFont = zh ? cjk : latin;
   const boldFont = zh ? cjk : latinBold;
-  const recipient = zh ? chineseRecipient(input) : input;
+  const recipientSource = {
+    ...input,
+    recipientTitle: pdfText(input.recipientTitle),
+    recipientOrg: pdfText(input.recipientOrg),
+    recipientAddress: pdfText(input.recipientAddress),
+  };
+  const recipient = zh ? chineseRecipient(recipientSource) : recipientSource;
   const title = zh ? tenderAuthorizationChinese.title : "AUTHORIZATION LETTER";
-  const body = zh && input.templateId !== "blank" ? tenderAuthorizationBodyZh(input) : input.body;
+  const body = pdfText(zh && input.templateId !== "blank" ? tenderAuthorizationBodyZh(input) : input.body);
   const closing = zh ? "此致" : "Sincerely,";
   const role = zh ? chineseSignatoryTitle(input.signatoryTitle) : input.signatoryTitle;
   const companyLine = zh ? company.nameZh : company.nameEn;
@@ -154,10 +182,10 @@ export async function buildAuthorizationLetterPdf(input: AuthorizationPdfInput):
     color: accent,
   });
 
-  const dateFont = zh ? cjk : latin;
-  const dateLine = `${dateLabel}  ${input.date}`;
+  const dateLine = pdfText(`${dateLabel}  ${input.date}`);
+  const dateFont = fontFor(dateLine, zh ? cjk : latin, cjk, 10);
   page.drawText(dateLine, {
-    x: pageWidth - margin - dateFont.widthOfTextAtSize(dateLine, 10),
+    x: pageWidth - margin - textWidth(dateFont, dateLine, 10),
     y: pageHeight - 136,
     size: 10,
     font: dateFont,
@@ -179,8 +207,9 @@ export async function buildAuthorizationLetterPdf(input: AuthorizationPdfInput):
   y -= 16;
   for (const row of [recipient.recipientTitle, recipient.recipientOrg, recipient.recipientAddress]) {
     if (!row) continue;
-    const font = /[\u3400-\u9fff]/.test(row) ? cjk : latin;
-    page.drawText(row, { x: margin, y, size: 11, font, color: ink });
+    const clean = pdfText(row);
+    const font = fontFor(clean, /[\u3400-\u9fff]/.test(clean) ? cjk : latin, cjk, 11);
+    page.drawText(clean, { x: margin, y, size: 11, font, color: ink });
     y -= 15;
   }
 
@@ -192,7 +221,8 @@ export async function buildAuthorizationLetterPdf(input: AuthorizationPdfInput):
       continue;
     }
     for (const row of wrap(paragraph, bodyFont, 11, maxWidth)) {
-      page.drawText(row, { x: margin, y, size: 11, font: bodyFont, color: ink });
+      const font = fontFor(row, bodyFont, cjk, 11);
+      page.drawText(row, { x: margin, y, size: 11, font, color: ink });
       y -= 16;
     }
     y -= 8;
@@ -201,8 +231,12 @@ export async function buildAuthorizationLetterPdf(input: AuthorizationPdfInput):
   y -= 6;
   page.drawText(closing, { x: margin, y, size: 11, font: bodyFont, color: ink });
 
-  page.drawText(input.signatoryName, { x: margin, y: 184, size: 12, font: latinBold, color: ink });
-  if (role) page.drawText(role, { x: margin, y: 168, size: 10, font: bodyFont, color: ink });
+  const signatoryName = pdfText(input.signatoryName);
+  page.drawText(signatoryName, { x: margin, y: 184, size: 12, font: fontFor(signatoryName, latinBold, cjk, 12), color: ink });
+  if (role) {
+    const cleanRole = pdfText(role);
+    page.drawText(cleanRole, { x: margin, y: 168, size: 10, font: fontFor(cleanRole, bodyFont, cjk, 10), color: ink });
+  }
   page.drawText(companyLine, {
     x: margin,
     y: 154,

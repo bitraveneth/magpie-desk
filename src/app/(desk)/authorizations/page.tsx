@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { RowActions } from "@/components/desk/RowActions";
+import { AuthorizationActions } from "@/components/desk/AuthorizationActions";
 import { PageTitle, StatusBadge } from "@/components/desk/DeskShell";
 import { deleteAuthorizationLetter } from "@/lib/mutations";
 import { shanghaiDate } from "@/lib/money";
@@ -13,7 +13,7 @@ export default async function AuthorizationsPage() {
       <PageTitle
         kicker="Authorization letters"
         title="Authorization letters"
-        text="Create a letter from the tender template, edit the text, place the company seal, and download the PDF."
+        text="Choose a template, preview English or Chinese, place the seal, and download the PDF."
       />
       <div className="mb-4 flex justify-end">
         <Link href="/authorizations/new" className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-600">
@@ -23,7 +23,7 @@ export default async function AuthorizationsPage() {
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 pt-4 pb-3 sm:px-6">
         <h2 className="mb-4 text-lg font-semibold text-gray-800">All authorization letters</h2>
         <div className="max-w-full overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left">
+          <table className="w-full min-w-[860px] text-left">
             <thead className="border-y border-gray-100">
               <tr>
                 {["Letter", "Authorized", "Tender", "Stage", "Updated", "Action"].map((label) => (
@@ -59,13 +59,7 @@ export default async function AuthorizationsPage() {
                     </td>
                     <td className="py-3 text-sm text-gray-500">{shanghaiDate(letter.updatedAt)}</td>
                     <td className="py-3">
-                      <RowActions
-                        viewHref={`/authorizations/${letter.id}`}
-                        pdfHref={`/authorizations/${letter.id}/pdf`}
-                        action={deleteAuthorizationLetter}
-                        id={letter.id}
-                        confirmText={`Delete authorization ${letter.number}?`}
-                      />
+                      <AuthorizationActions id={letter.id} number={letter.number} action={deleteAuthorizationLetter} />
                     </td>
                   </tr>
                 ))
