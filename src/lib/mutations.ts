@@ -6,6 +6,7 @@ import { quoteTemplates } from "@/content/company";
 import {
   authorizationBodyFor,
   isAuthorizationTemplate,
+  normalizeLetterText,
   tenderAuthorizationDefaults,
 } from "@/content/authorization";
 import { prisma } from "@/lib/db";
@@ -967,7 +968,7 @@ export async function createAuthorizationLetter(formData: FormData) {
   if (!fields.authorizedName && templateId !== "blank") {
     fail("/authorizations/new", "Add the company or person you are authorizing.");
   }
-  const submittedBody = text(formData, "body");
+  const submittedBody = normalizeLetterText(text(formData, "body"));
   const defaultBody = authorizationBodyFor(templateId, {
     title: tenderAuthorizationDefaults.title,
     recipientTitle: tenderAuthorizationDefaults.recipientTitle,
@@ -1003,7 +1004,7 @@ export async function saveAuthorizationLetter(formData: FormData) {
   const back = authorizationPath(id, formData);
   if (letter.status === "ISSUED") fail(back, "An issued letter stays locked.");
   const fields = authorizationFields(formData);
-  const body = text(formData, "body");
+  const body = normalizeLetterText(text(formData, "body"));
   if (!body) fail(back, "Write the authorization letter text.");
   await prisma.authorizationLetter.update({
     where: { id },

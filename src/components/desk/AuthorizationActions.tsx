@@ -18,10 +18,10 @@ export function AuthorizationActions({
         Preview
       </Link>
       <Link href={`/authorizations/${id}/pdf`} className={`${item} text-brand-500 hover:bg-white`}>
-        English PDF
+        Download English
       </Link>
       <Link href={`/authorizations/${id}/pdf?lang=zh`} className={`${item} text-brand-500 hover:bg-white`}>
-        中文 PDF
+        Download 中文
       </Link>
       <DeleteButton action={action} id={id} confirmText={`Delete authorization ${number}?`} className={`${item} text-red-600 hover:bg-red-50`} />
     </div>
