@@ -1,7 +1,7 @@
 import { company } from "@/content/company";
 import { discountedLine, money, shanghaiDay, invoiceTotals } from "@/lib/money";
 import { buildInvoicePdf, documentFooter, pdfResponse } from "@/lib/pdf";
-import { getInvoiceRecord, getPayments, invoiceParties } from "@/lib/queries";
+import { getInvoiceRecord, getPayments, invoiceParties, pdfSeal } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +60,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     note: "",
     image,
     footer: documentFooter(payments),
+    seal: await pdfSeal("invoice", invoice.id),
   });
   return pdfResponse(bytes, `${invoice.number}.pdf`);
 }

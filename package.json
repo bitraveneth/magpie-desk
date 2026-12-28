@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:numbers": "node --experimental-strip-types src/lib/contract-number.test.ts",
+    "test:authorization": "node --experimental-strip-types src/lib/authorization.test.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

@@ -4,11 +4,12 @@ import { Button } from "@/components/ui/Button";
 import { Banner, StatusBadge } from "@/components/desk/DeskShell";
 import { Chain } from "@/components/desk/Chain";
 import { PaperSheet } from "@/components/desk/PaperSheet";
+import { SealDesk } from "@/components/desk/SealDesk";
 import { company } from "@/content/company";
 import { createInvoice, deleteContract, saveContract, signContract } from "@/lib/mutations";
 import { PaperActions } from "@/components/desk/RowActions";
 import { shanghaiDate, shanghaiDay } from "@/lib/money";
-import { getContractPage, getPayments } from "@/lib/queries";
+import { getContractPage, getPayments, getPlacedSeal } from "@/lib/queries";
 
 export default async function ContractPage({
   params,
@@ -23,6 +24,7 @@ export default async function ContractPage({
   const job = contract?.quotation.requirement;
   if (!contract || !job || contract.id !== id) notFound();
   const payments = await getPayments();
+  const placed = await getPlacedSeal("contract", contract.id);
   const signed = contract.status === "SIGNED";
 
   return (
@@ -62,6 +64,7 @@ export default async function ContractPage({
         contractId={contract.id}
         invoiceId={contract.invoice?.id}
       />
+      <SealDesk documentKind="contract" documentId={contract.id} placed={placed ? { x: placed.x, y: placed.y, size: placed.size } : null}>
       <PaperSheet
         title="CONTRACT"
         number={contract.number}
@@ -93,6 +96,7 @@ export default async function ContractPage({
           </form>
         )}
       </PaperSheet>
+      </SealDesk>
       <p className="mt-4 text-sm text-gray-500">
         The requirement for this contract is{" "}
         <Link href={`/requirements/${job.id}`} className="font-medium text-brand-500">

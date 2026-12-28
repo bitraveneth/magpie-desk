@@ -1,7 +1,7 @@
 import { company } from "@/content/company";
 import { shanghaiDay } from "@/lib/money";
 import { buildContractPdf, documentFooter, pdfResponse } from "@/lib/pdf";
-import { getJobByContract, getPayments } from "@/lib/queries";
+import { getJobByContract, getPayments, pdfSeal } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     status: contract.status === "SIGNED" ? "Signed" : "Draft",
     body: contract.body,
     footer: documentFooter(payments),
+    seal: await pdfSeal("contract", contract.id),
   });
   return pdfResponse(bytes, `${contract.number}.pdf`);
 }

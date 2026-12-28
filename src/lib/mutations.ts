@@ -3,6 +3,11 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { quoteTemplates } from "@/content/company";
+import {
+  authorizationBodyFor,
+  isAuthorizationTemplate,
+  tenderAuthorizationDefaults,
+} from "@/content/authorization";
 import { prisma } from "@/lib/db";
 import { forgetReads } from "@/lib/read-cache";
 import { currencyCode } from "@/lib/money";
@@ -10,8 +15,10 @@ import { ndaBody } from "@/lib/nda-text";
 import {
   contractCompanyName,
   ensureDesk,
+  ensureSealDefaults,
   invalidateQuestionCache,
   getCompany,
+  isDocumentKind,
   takeDocumentNumber,
   takeInvoiceNumber,
   takeShareToken,
@@ -677,6 +684,7 @@ export async function deleteInvoice(formData: FormData) {
   const id = text(formData, "id");
   const deleted = await prisma.invoice.deleteMany({ where: { id } });
   if (deleted.count === 0) fail("/invoices", "Invoice not found.");
+  await prisma.placedSeal.deleteMany({ where: { documentKind: "invoice", documentId: id } });
   done("/invoices", "Invoice deleted.");
 }
 
@@ -686,6 +694,7 @@ export async function deleteContract(formData: FormData) {
   if (!contract) fail("/contracts", "Contract not found.");
   await detachInvoice(id);
   await prisma.contract.delete({ where: { id } });
+  await prisma.placedSeal.deleteMany({ where: { documentKind: "contract", documentId: id } });
   done("/contracts", "Contract deleted.");
 }
 
@@ -852,4 +861,175 @@ export async function signInToRequirement(formData: FormData) {
   }
 
   done(`/r/${token}`, "You are signed in. The NDA was left unsigned.");
+}
+
+function documentPath(kind: string, id: string) {
+  if (kind === "requirement") return `/requirements/${id}`;
+  if (kind === "quotation") return `/quotations/${id}`;
+  if (kind === "contract") return `/contracts/${id}`;
+  if (kind === "invoice") return `/invoices/${id}`;
+  if (kind === "authorization") return `/authorizations/${id}`;
+  return "/";
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+export async function placeSeal(formData: FormData) {
+  const documentKind = text(formData, "documentKind");
+  const documentId = text(formData, "documentId");
+  if (!isDocumentKind(documentKind) || !documentId) fail("/", "Choose a document before placing the seal.");
+  await ensureSealDefaults();
+  await prisma.placedSeal.upsert({
+    where: { documentKind_documentId: { documentKind, documentId } },
+    update: {},
+    create: { documentKind, documentId },
+  });
+  done(documentPath(documentKind, documentId), "Company seal placed. Drag it, then save the position.");
+}
+
+export async function saveSealPosition(formData: FormData) {
+  const documentKind = text(formData, "documentKind");
+  const documentId = text(formData, "documentId");
+  if (!isDocumentKind(documentKind) || !documentId) fail("/", "Choose a document before saving the seal.");
+  const x = clamp(Number(text(formData, "x")), 0, 92);
+  const y = clamp(Number(text(formData, "y")), 0, 92);
+  const size = clamp(Number(text(formData, "size")), 10, 40);
+  if (![x, y, size].every(Number.isFinite)) fail(documentPath(documentKind, documentId), "Seal position is not valid.");
+  await prisma.placedSeal.upsert({
+    where: { documentKind_documentId: { documentKind, documentId } },
+    update: { x, y, size },
+    create: { documentKind, documentId, x, y, size },
+  });
+  done(documentPath(documentKind, documentId), "Seal position saved.");
+}
+
+export async function removeSeal(formData: FormData) {
+  const documentKind = text(formData, "documentKind");
+  const documentId = text(formData, "documentId");
+  if (!isDocumentKind(documentKind) || !documentId) fail("/", "Choose a document before removing the seal.");
+  await prisma.placedSeal.deleteMany({ where: { documentKind, documentId } });
+  done(documentPath(documentKind, documentId), "Company seal removed from this document.");
+}
+
+export async function saveSealImage(formData: FormData) {
+  await ensureDesk();
+  const file = formData.get("seal");
+  if (!(file instanceof File) || file.size === 0) fail("/settings/seal", "Choose a seal image.");
+  if (file.size > 4_000_000) fail("/settings/seal", "Seal image must be under 4 MB.");
+  if (file.type !== "image/png" && file.type !== "image/jpeg") fail("/settings/seal", "Use a PNG or JPEG seal.");
+  const image = Buffer.from(await file.arrayBuffer());
+  await prisma.sealSettings.upsert({
+    where: { id: "seal" },
+    update: { image, mime: file.type },
+    create: { id: "seal", image, mime: file.type },
+  });
+  done("/settings/seal", "Company seal saved.");
+}
+
+export async function resetSealImage() {
+  await ensureDesk();
+  await prisma.sealSettings.deleteMany({ where: { id: "seal" } });
+  await ensureSealDefaults();
+  done("/settings/seal", "Company seal restored.");
+}
+
+function authorizationFields(formData: FormData) {
+  return {
+    title: text(formData, "title") || tenderAuthorizationDefaults.title,
+    recipientTitle: text(formData, "recipientTitle"),
+    recipientOrg: text(formData, "recipientOrg"),
+    recipientAddress: text(formData, "recipientAddress"),
+    authorizedName: text(formData, "authorizedName"),
+    authorizedAddress: text(formData, "authorizedAddress"),
+    product: text(formData, "product"),
+    manufacturer: text(formData, "manufacturer"),
+    signatoryName: text(formData, "signatoryName"),
+    signatoryTitle: text(formData, "signatoryTitle"),
+  };
+}
+
+export async function createAuthorizationLetter(formData: FormData) {
+  const templateId = text(formData, "templateId") || "tender";
+  if (!isAuthorizationTemplate(templateId)) fail("/authorizations/new", "Choose a letter template.");
+  const fields = authorizationFields(formData);
+  if (!fields.authorizedName && templateId !== "blank") {
+    fail("/authorizations/new", "Add the company or person you are authorizing.");
+  }
+  const submittedBody = text(formData, "body");
+  const defaultBody = authorizationBodyFor(templateId, {
+    title: tenderAuthorizationDefaults.title,
+    recipientTitle: tenderAuthorizationDefaults.recipientTitle,
+    recipientOrg: tenderAuthorizationDefaults.recipientOrg,
+    recipientAddress: tenderAuthorizationDefaults.recipientAddress,
+    authorizedName: tenderAuthorizationDefaults.authorizedName,
+    authorizedAddress: tenderAuthorizationDefaults.authorizedAddress,
+    product: tenderAuthorizationDefaults.product,
+    manufacturer: tenderAuthorizationDefaults.manufacturer,
+    signatoryName: tenderAuthorizationDefaults.signatoryName,
+    signatoryTitle: tenderAuthorizationDefaults.signatoryTitle,
+  });
+  const body =
+    !submittedBody || (templateId === "tender" && submittedBody === defaultBody)
+      ? authorizationBodyFor(templateId, fields)
+      : submittedBody;
+  if (!body) fail("/authorizations/new", "Write the authorization letter text.");
+  const letter = await prisma.authorizationLetter.create({
+    data: {
+      number: await takeShortNumber("AUTH"),
+      templateId,
+      ...fields,
+      body,
+    },
+  });
+  done(`/authorizations/${letter.id}`, "Authorization letter created.");
+}
+
+export async function saveAuthorizationLetter(formData: FormData) {
+  const id = text(formData, "id");
+  const letter = await prisma.authorizationLetter.findUnique({ where: { id } });
+  if (!letter) fail("/authorizations", "Authorization letter not found.");
+  if (letter.status === "ISSUED") fail(`/authorizations/${id}`, "An issued letter stays locked.");
+  const fields = authorizationFields(formData);
+  const body = text(formData, "body");
+  if (!body) fail(`/authorizations/${id}`, "Write the authorization letter text.");
+  await prisma.authorizationLetter.update({
+    where: { id },
+    data: { ...fields, body },
+  });
+  done(`/authorizations/${id}`, "Authorization letter saved.");
+}
+
+export async function fillAuthorizationLetter(formData: FormData) {
+  const id = text(formData, "id");
+  const letter = await prisma.authorizationLetter.findUnique({ where: { id } });
+  if (!letter) fail("/authorizations", "Authorization letter not found.");
+  if (letter.status === "ISSUED") fail(`/authorizations/${id}`, "An issued letter stays locked.");
+  const fields = authorizationFields(formData);
+  await prisma.authorizationLetter.update({
+    where: { id },
+    data: { ...fields, body: authorizationBodyFor(letter.templateId, fields) },
+  });
+  done(`/authorizations/${id}`, "Letter text filled from the template.");
+}
+
+export async function issueAuthorizationLetter(formData: FormData) {
+  const id = text(formData, "id");
+  const letter = await prisma.authorizationLetter.findUnique({ where: { id } });
+  if (!letter) fail("/authorizations", "Authorization letter not found.");
+  if (letter.status !== "DRAFT") fail(`/authorizations/${id}`, "This letter is already issued.");
+  await prisma.authorizationLetter.update({
+    where: { id },
+    data: { status: "ISSUED", issuedAt: new Date() },
+  });
+  done(`/authorizations/${id}`, "Authorization letter issued.");
+}
+
+export async function deleteAuthorizationLetter(formData: FormData) {
+  const id = text(formData, "id");
+  const deleted = await prisma.authorizationLetter.deleteMany({ where: { id } });
+  if (deleted.count === 0) fail("/authorizations", "Authorization letter not found.");
+  await prisma.placedSeal.deleteMany({ where: { documentKind: "authorization", documentId: id } });
+  done("/authorizations", "Authorization letter deleted.");
 }

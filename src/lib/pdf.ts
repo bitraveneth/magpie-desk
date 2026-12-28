@@ -31,6 +31,14 @@ export type PdfFooter = {
   phone: string;
 };
 
+export type PdfSeal = {
+  bytes: Uint8Array;
+  mime: string;
+  x: number;
+  y: number;
+  size: number;
+};
+
 export function documentFooter(payments?: { companyName?: string; address?: string; phone?: string } | null): PdfFooter {
   return {
     companyName: payments?.companyName?.trim() || paymentDefaults.companyName,
@@ -58,6 +66,7 @@ export type RequirementPdfInput = {
   sections: { label: string; rows: { label: string; value: string }[] }[];
   signature?: { name: string; email: string; date: string } | null;
   footer?: PdfFooter;
+  seal?: PdfSeal | null;
 };
 
 export type LinesPdfInput = {
@@ -72,6 +81,7 @@ export type LinesPdfInput = {
   note: string;
   payment?: { title: string; lines: string[]; image?: { bytes: Uint8Array; mime: string } | null } | null;
   footer?: PdfFooter;
+  seal?: PdfSeal | null;
 };
 
 type Pen = {
@@ -84,6 +94,7 @@ type Pen = {
   logo: PDFImage | null;
   footer: PdfFooter;
   masthead: { title: string; number: string; date: string };
+  seal: PdfSeal | null;
 };
 
 const encodeCache = new WeakMap<PDFFont, Map<string, boolean>>();
@@ -313,7 +324,7 @@ function drawFooter(pen: Pen, page: PDFPage) {
   drawCentered(pen, page, displayPhone(pen.footer.phone), phoneY, 8, pen.latin, ink);
 }
 
-async function openPen(input: { party: PdfParty; title: string; number: string; date: string; footer?: PdfFooter }): Promise<Pen> {
+async function openPen(input: { party: PdfParty; title: string; number: string; date: string; footer?: PdfFooter; seal?: PdfSeal | null }): Promise<Pen> {
   const doc = await PDFDocument.create();
   doc.setTitle(`${input.party.publicName} ${input.title} ${input.number}`);
   doc.setAuthor(input.party.nameEn);
@@ -342,13 +353,14 @@ async function openPen(input: { party: PdfParty; title: string; number: string; 
     logo,
     footer: input.footer ?? documentFooter(),
     masthead: { title: input.title, number: input.number, date: input.date },
+    seal: input.seal ?? null,
   };
   drawMasthead(pen, true);
   return pen;
 }
 
-async function startPdf(party: PdfParty, documentName: string, number: string, client: string, project: string, date: string, footer?: PdfFooter) {
-  const pen = await openPen({ party, title: documentName, number, date, footer });
+async function startPdf(party: PdfParty, documentName: string, number: string, client: string, project: string, date: string, footer?: PdfFooter, seal?: PdfSeal | null) {
+  const pen = await openPen({ party, title: documentName, number, date, footer, seal });
   drawAt(pen.page, "PREPARED FOR", margin, pen.y, 8, pen.bold, pen.cjk, muted);
   pen.y -= 16;
   drawWrapped(pen, client || "Client", 13, ink, true, 3);
@@ -357,9 +369,25 @@ async function startPdf(party: PdfParty, documentName: string, number: string, c
   return pen;
 }
 
-function finish(pen: Pen): Promise<Uint8Array> {
+async function drawSeal(pen: Pen, page: PDFPage) {
+  const seal = pen.seal;
+  if (!seal || (seal.mime !== "image/png" && seal.mime !== "image/jpeg")) return;
+  try {
+    const embedded = seal.mime === "image/png" ? await pen.doc.embedPng(seal.bytes) : await pen.doc.embedJpg(seal.bytes);
+    const width = Math.max(48, (seal.size / 100) * pageWidth);
+    const height = (embedded.height / embedded.width) * width;
+    const x = (seal.x / 100) * pageWidth;
+    const y = pageHeight - (seal.y / 100) * pageHeight - height;
+    page.drawImage(embedded, { x, y, width, height });
+  } catch {
+    // Keep the document even if the seal image cannot be drawn.
+  }
+}
+
+async function finish(pen: Pen): Promise<Uint8Array> {
   const pages = pen.doc.getPages();
   pages.forEach((page) => drawFooter(pen, page));
+  if (pages.length > 0) await drawSeal(pen, pages[pages.length - 1]);
   return pen.doc.save();
 }
 
@@ -375,7 +403,7 @@ export function pdfResponse(bytes: Uint8Array, filename: string) {
 
 export async function buildRequirementPdf(input: RequirementPdfInput): Promise<Uint8Array> {
   const client = input.clientCompany || input.clientName;
-  const pen = await startPdf(input.party, "Requirement", input.number, client, input.title, input.date, input.footer);
+  const pen = await startPdf(input.party, "Requirement", input.number, client, input.title, input.date, input.footer, input.seal);
   drawWrapped(pen, input.status, 10, muted, false, 10);
   pen.y -= 4;
   drawWrapped(pen, "Parties", 13, accent, true, 8);
@@ -426,10 +454,11 @@ export type InvoicePdfInput = {
   note: string;
   image?: { bytes: Uint8Array; mime: string } | null;
   footer?: PdfFooter;
+  seal?: PdfSeal | null;
 };
 
 export async function buildInvoicePdf(input: InvoicePdfInput): Promise<Uint8Array> {
-  const pen = await openPen({ party: input.party, title: "Invoice", number: input.number, date: input.date, footer: input.footer });
+  const pen = await openPen({ party: input.party, title: "Invoice", number: input.number, date: input.date, footer: input.footer, seal: input.seal });
   const { latin, bold, cjk } = pen;
   const page = pen.page;
   const brand = accent;
@@ -598,9 +627,10 @@ export async function buildContractPdf(input: {
   status: string;
   body: string;
   footer?: PdfFooter;
+  seal?: PdfSeal | null;
 }): Promise<Uint8Array> {
   const client = input.clientCompany || input.clientName;
-  const pen = await startPdf(input.party, "Contract", input.number, client, input.project, input.date, input.footer);
+  const pen = await startPdf(input.party, "Contract", input.number, client, input.project, input.date, input.footer, input.seal);
   drawWrapped(pen, input.status, 10, muted, false, 10);
   drawWrapped(pen, "Parties", 13, accent, true, 8);
   drawWrapped(pen, input.party.nameZh, 11, ink, true, 2);
@@ -615,7 +645,7 @@ export async function buildContractPdf(input: {
 }
 
 export async function buildLinesPdf(input: LinesPdfInput): Promise<Uint8Array> {
-  const pen = await startPdf(input.party, input.documentName, input.number, input.client, input.project, input.date, input.footer);
+  const pen = await startPdf(input.party, input.documentName, input.number, input.client, input.project, input.date, input.footer, input.seal);
   const descWidth = 280;
   const qtyX = margin + 300;
   const amountRight = pageWidth - margin;
@@ -667,5 +697,44 @@ export async function buildLinesPdf(input: LinesPdfInput): Promise<Uint8Array> {
       drawWrapped(pen, "The payment image is stored in Magpie Desk.", 10, muted, false, 4);
     }
   }
+  return finish(pen);
+}
+
+export async function buildAuthorizationPdf(input: {
+  party: PdfParty;
+  number: string;
+  date: string;
+  status: string;
+  title: string;
+  recipientTitle: string;
+  recipientOrg: string;
+  recipientAddress: string;
+  body: string;
+  signatoryName: string;
+  signatoryTitle: string;
+  footer?: PdfFooter;
+  seal?: PdfSeal | null;
+}): Promise<Uint8Array> {
+  const pen = await openPen({
+    party: input.party,
+    title: "Authorization",
+    number: input.number,
+    date: input.date,
+    footer: input.footer,
+    seal: input.seal,
+  });
+  drawWrapped(pen, input.status, 10, muted, false, 10);
+  drawWrapped(pen, input.title, 14, accent, true, 8);
+  drawWrapped(pen, "To:", 10, muted, true, 3);
+  if (input.recipientTitle) drawWrapped(pen, input.recipientTitle, 11, ink, true, 2);
+  if (input.recipientOrg) drawWrapped(pen, input.recipientOrg, 11, ink, false, 2);
+  if (input.recipientAddress) drawWrapped(pen, input.recipientAddress, 10, ink, false, 8);
+  else pen.y -= 6;
+  drawWrapped(pen, input.body, 10, ink, false, 4);
+  pen.y -= 10;
+  drawWrapped(pen, "Sincerely,", 11, ink, false, 10);
+  if (input.signatoryName) drawWrapped(pen, input.signatoryName, 12, ink, true, 3);
+  if (input.signatoryTitle) drawWrapped(pen, input.signatoryTitle, 10, ink, false, 3);
+  drawWrapped(pen, input.party.nameEn, 10, muted, false, 3);
   return finish(pen);
 }
